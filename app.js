@@ -177,9 +177,12 @@ function showPlaces(list) {
 const isVia = id => id.startsWith('via');
 const showRecent = () => showPlaces(recent().filter(p => !isVia(field) || (p.stop && isStop(p))));
 const typing = on => { $('sheet').classList.toggle('typing', on); $('back').hidden = !on && !chosen; $('back').textContent = on ? '‹ Map' : '‹ All connections'; };
+// A route search still running must not replace the suggestions
+const edit = id => { field = id; planRun++; typing(true); };
 for (const id of FIELDS) {
-  $(id).onfocus = () => { field = id; typing(true); showRecent(); };
+  $(id).onfocus = () => { edit(id); showRecent(); };
   $(id).oninput = () => {
+    edit(id);
     const n = ++typed, text = $(id).value.trim();
     sel[id] = null;
     if (text.length < 2) return showRecent();
