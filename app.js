@@ -275,15 +275,18 @@ async function journeys(start) {
   let found = (await ways(...first, time, back, 4)).slice(0, 4);
   for (const [i, part] of rest.entries()) {
     const stop = back ? stops[stops.length - 1 - i] : stops[i];
-    found = (await Promise.all(found.map(async t => {
-      const limit = back ? ms(t.startTime) - stop.ms : ms(t.endTime) + stop.ms;
-      const fits = (await ways(...part, limit, back, 3)).filter(w => back ? ms(w.endTime) <= limit : ms(w.startTime) >= limit);
-      const next = fits.sort((x, y) => back ? ms(y.startTime) - ms(x.startTime) : ms(x.endTime) - ms(y.endTime))[0];
+    if (!found.length) break;
+    // One request for all of them, because Transitous slows down many requests in a row
+    const limit = t => back ? ms(t.startTime) - stop.ms : ms(t.endTime) + stop.ms;
+    const options = await ways(...part, back ? Math.max(...found.map(limit)) : Math.min(...found.map(limit)), back, 8);
+    found = found.map(t => {
+      const fits = options.filter(w => back ? ms(w.endTime) <= limit(t) : ms(w.startTime) >= limit(t));
+      const next = structuredClone(fits.sort((x, y) => back ? ms(y.startTime) - ms(x.startTime) : ms(x.endTime) - ms(y.endTime))[0]);
       if (!next) return null;
       const [x, y] = back ? [next, t] : [t, next];
       x.legs.at(-1).stay = { name: stop.place.name, ms: stop.ms };
       return { startTime: x.startTime, endTime: y.endTime, duration: (ms(y.endTime) - ms(x.startTime)) / 1000, legs: [...x.legs, ...y.legs] };
-    }))).filter(Boolean);
+    }).filter(Boolean);
   }
   return found;
 }
@@ -291,7 +294,11 @@ async function journeys(start) {
 let planRun = 0;
 async function plan(loud) {
   const run = ++planRun;
-  if (loud) { chosen = tracked = null; draw(); message('Finding connections…'); }
+  if (loud) {
+    chosen = tracked = null; draw(); message('Finding connections…');
+    await new Promise(r => setTimeout(r, 300)); // several quick changes: only the last one asks the server
+    if (run !== planRun) return;
+  }
   const start = sel.from || me || await firstFix.catch(() => null);
   if (run !== planRun) return;
   if (!start) return message('Allow location for this site, or type where you start.');
