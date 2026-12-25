@@ -39,7 +39,7 @@ maplibregl.addProtocol('aerial', async ({ url }, { signal }) => {
   return { data: new ArrayBuffer(0) }; // see-through: the satellite layer below shows
 });
 
-const paint = { 'raster-brightness-max': .8, 'raster-saturation': -.15 };
+const paint = { 'raster-saturation': .12, 'raster-contrast': .08 };
 export const style = {
   version: 8,
   sources: {
