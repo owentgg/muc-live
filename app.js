@@ -1,18 +1,22 @@
+import { style } from './imagery.js';
 import { decode, split, trail, vehicleAt } from './geo.js';
 
 const API = 'https://api.transitous.org/api/';
 const MUNICH = [11.5755, 48.1374];
 const COLORS = { SUBURBAN: '408335', SUBWAY: '0065ae', TRAM: 'd82020', BUS: '00576a' };
-const $ = id => document.getElementById(id);
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`);
-const ms = iso => Date.parse(iso);
-const clock = t => new Date(t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin' });
+export const $ = id => document.getElementById(id);
+export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`);
+export const ms = iso => Date.parse(iso);
+const clock = (t, tz) => new Date(t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', timeZone: tz }); // tz: local time of the stop
 const color = x => '#' + (/^[0-9a-f]{6}$/i.test(x.routeColor) ? x.routeColor : COLORS[x.mode] || '4a5058');
-const lineName = l => l.routeShortName || l.displayName || '?';
+export const lineName = l => l.routeShortName || l.displayName || '?';
 // Icons on a 24 x 24 grid
-const ICONS = {
+export const ICONS = {
   train: 'M7 2h10a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3l2 3h-2.6l-2-3H9.6l-2 3H5l2-3a3 3 0 0 1-3-3V5a3 3 0 0 1 3-3zM7 5v6h10V5zM8.5 13a1.4 1.4 0 1 0 0 2.8a1.4 1.4 0 0 0 0-2.8zM15.5 13a1.4 1.4 0 1 0 0 2.8a1.4 1.4 0 0 0 0-2.8z',
   tram: 'M8 1h8v1.7h-3.1V4.5H16a3 3 0 0 1 3 3V15a3 3 0 0 1-2.6 3l2 3h-2.5l-2-3h-3.8l-2 3H4.6l2-3A3 3 0 0 1 5 15V7.5a3 3 0 0 1 3-3h3.1V2.7H8zM7.5 7.5v5h9v-5zM12 13.8a1.4 1.4 0 1 0 0 2.8a1.4 1.4 0 0 0 0-2.8z',
+  plane: 'M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z',
+  bed: 'M7 13a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm12-6h-8v7H3V5H1v15h2v-3h18v3h2v-9a4 4 0 0 0-4-4z',
+  pin: 'M12 2a7 7 0 0 0-7 7c0 5.25 7 13 7 13s7-7.75 7-13a7 7 0 0 0-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z',
   bus: 'M3 5h16a2 2 0 0 1 2 2v10h-2a2.5 2.5 0 0 1-5 0h-4a2.5 2.5 0 0 1-5 0H3zM5 7.5v4h3.5v-4zM10 7.5v4h3.5v-4zM15 7.5v4h4v-4z',
 };
 const kind = x => ({ BUS: 'bus', COACH: 'bus', TRAM: 'tram' })[x.mode] || 'train';
@@ -22,30 +26,30 @@ const get = async path => {
   return r.json();
 };
 
-const sel = { from: null, via0: null, via1: null, to: null };
-let me = null, trips = [], chosen = null, tracked = null, vehicles = [], updated = 0, planned = 0, failed = false;
+export const sel = { from: null, via0: null, via1: null, to: null };
+let me = null, trips = [], chosen = null, tracked = null, updated = 0, planned = 0, failed = false;
 
 // ---- map ----
-const map = new maplibregl.Map({
+export const map = new maplibregl.Map({
   container: 'map', center: MUNICH, zoom: 13.2, attributionControl: false, dragRotate: false, pitchWithRotate: false,
-  style: {
-    version: 8,
-    sources: { photo: { type: 'raster', tiles: ['https://wmtsod1.bayernwolke.de/wmts/by_dop/smerc/{z}/{x}/{y}'], tileSize: 256, maxzoom: 19 } },
-    layers: [{ id: 'ground', type: 'background', paint: { 'background-color': '#1b2127' } }, { id: 'photo', type: 'raster', source: 'photo', paint: { 'raster-brightness-max': .8, 'raster-saturation': -.15 } }],
-  },
+  style,
 });
 map.touchZoomRotate.disableRotation();
 const wide = () => innerWidth >= 800;
-const padding = () => wide() ? { left: 440, top: 60, right: 60, bottom: 60 } : { left: 40, right: 40, top: 80, bottom: $('sheet').offsetHeight + 30 };
+export const padding = () => wide() ? { left: 440, top: 60, right: 60, bottom: 60 } : { left: 40, right: 40, top: 80, bottom: $('sheet').offsetHeight + 30 };
 // Centre of the part of the map the sheet leaves free
 const offset = () => wide() ? [200, 0] : [0, -$('sheet').offsetHeight / 2];
-const points = features => ({ type: 'FeatureCollection', features });
-const lineOf = (coordinates, properties) => ({ type: 'Feature', geometry: { type: 'LineString', coordinates }, properties });
-const point = (pos, properties = {}) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: pos }, properties });
+export const points = features => ({ type: 'FeatureCollection', features });
+export const lineOf = (coordinates, properties) => ({ type: 'Feature', geometry: { type: 'LineString', coordinates }, properties });
+export const point = (pos, properties = {}) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: pos }, properties });
 
+let loaded;
+export const ready = new Promise(ok => { loaded = ok; });
 map.on('load', () => {
-  for (const id of ['route', 'trails', 'vehicles', 'tracked', 'me']) map.addSource(id, { type: 'geojson', data: points([]) });
+  for (const id of ['paths', 'route', 'trails', 'vehicles', 'bookings', 'tracked', 'me']) map.addSource(id, { type: 'geojson', data: points([]) });
   const line = (id, source, paint) => map.addLayer({ id, type: 'line', source, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint });
+  line('paths-case', 'paths', { 'line-color': '#fff', 'line-width': 5, 'line-opacity': .8 });
+  line('paths', 'paths', { 'line-color': ['get', 'color'], 'line-width': 3 });
   line('route-case', 'route', { 'line-color': '#fff', 'line-width': ['+', ['get', 'width'], 3] });
   line('route', 'route', { 'line-color': ['get', 'color'], 'line-width': ['get', 'width'] });
   // butt ends, so that the three parts of a trail do not overlap
@@ -53,21 +57,16 @@ map.on('load', () => {
   map.addLayer({ id: 'trails', type: 'line', source: 'trails', paint: { 'line-color': ['get', 'color'], 'line-width': 4.5, 'line-opacity': ['get', 'opacity'] } });
   const badges = (id, size) => map.addLayer({ id, type: 'symbol', source: id, layout: { 'icon-image': ['get', 'icon'], 'icon-size': size, 'icon-allow-overlap': true, 'icon-ignore-placement': true }, paint: { 'icon-opacity': ['get', 'opacity'] } });
   badges('vehicles', ['interpolate', ['linear'], ['zoom'], 12, .7, 15, 1]);
+  badges('bookings', 1.1);
   map.addLayer({ id: 'me', type: 'circle', source: 'me', paint: { 'circle-radius': 8, 'circle-color': '#1a73e8', 'circle-stroke-color': '#fff', 'circle-stroke-width': 3 } });
   badges('tracked', 1.35);
   addLabels();
-  map.on('click', 'vehicles', e => {
-    const p = e.features[0].properties;
-    new maplibregl.Popup({ closeButton: false, offset: 14 }).setLngLat(e.features[0].geometry.coordinates)
-      .setHTML(`<b>${esc(p.line)}</b> next stop ${esc(p.next)}, ${clock(p.arr)}<br>${p.live ? delay(p.arr, p.planned) : 'Timetable only, no live data'}`).addTo(map);
-  });
-  map.on('moveend', () => { clearTimeout(moveTimer); moveTimer = setTimeout(loadVehicles, 700); });
+  map.on('click', 'vehicles', e => { const t = trips[e.features[0].properties.trip]; if (t) choose(t); });
   showMe();
   draw();
-  loadVehicles();
   setInterval(tick, 1000);
+  loaded();
 });
-let moveTimer;
 
 // Street and place names on top of the photo. The map works without them.
 async function addLabels() {
@@ -77,7 +76,7 @@ async function addLabels() {
     map.addSource('openmaptiles', style.sources.openmaptiles);
     for (const l of style.layers) {
       if (l.type !== 'symbol' || /shield|label_other/.test(l.id)) continue;
-      map.addLayer({ ...l, layout: { ...l.layout, 'text-field': ['coalesce', ['get', 'name:de'], ['get', 'name']] }, paint: { 'text-color': '#fff', 'text-halo-color': '#0b0f13', 'text-halo-width': 1.4 } }, 'route-case');
+      map.addLayer({ ...l, layout: { ...l.layout, 'text-field': ['coalesce', ['get', 'name:de'], ['get', 'name:latin'], ['get', 'name']] }, paint: { 'text-color': '#fff', 'text-halo-color': '#0b0f13', 'text-halo-width': 1.4 } }, 'paths-case');
     }
   } catch (e) { console.error(e); }
 }
@@ -101,30 +100,29 @@ map.on('styleimagemissing', ({ id }) => {
   if (!map.hasImage(id)) map.addImage(id, g.getImageData(0, 0, c.width, c.height), { pixelRatio: R });
 });
 
-// ---- all vehicles in view ----
-async function loadVehicles() {
-  if (chosen || document.hidden) return; // following one connection needs no city-wide data
-  if (map.getZoom() < 12) { vehicles = []; updated = 0; return; }
-  const b = map.getBounds(), now = Date.now();
-  const asked = loadVehicles.asked = now;
-  try {
-    // From 3 minutes ago (for the trails) to 4 minutes ahead (so a refresh every 2 minutes is enough)
-    const q = new URLSearchParams({
-      zoom: Math.floor(map.getZoom()), precision: 5, min: `${b.getSouth()},${b.getWest()}`, max: `${b.getNorth()},${b.getEast()}`,
-      startTime: new Date(now - 180000).toISOString(), endTime: new Date(now + 240000).toISOString(),
-    });
-    const data = await get('v6/map/trips?' + q);
-    if (asked !== loadVehicles.asked) return;
-    const byTrip = new Map();
-    for (const s of data) {
-      const { tripId, displayName } = s.trips[0];
-      if (!tripId.includes('de-DELFI') || !displayName || displayName === '?') continue; // other feeds repeat the same trains
-      const seg = { line: displayName.split(' ')[0], kind: kind(s), color: color(s), live: s.realTime, dep: ms(s.departure), arr: ms(s.arrival), planned: ms(s.scheduledArrival), next: s.to.name, poly: s.polyline };
-      byTrip.has(tripId) ? byTrip.get(tripId).push(seg) : byTrip.set(tripId, [seg]);
-    }
-    vehicles = [...byTrip.values()].map(v => v.sort((x, y) => x.dep - y.dep));
-    updated = now; failed = false;
-  } catch (e) { console.error(e); failed = true; }
+// ---- the vehicles that matter: every ride of the connections on offer, or of the chosen one ----
+const HORIZON = 90 * 60000; // later rides are not on the road yet
+const relevant = () => (chosen ? [chosen] : trips).flatMap(t => rides(t).map(l => ({ l, trip: trips.indexOf(t) })))
+  .filter(({ l }) => l.tripId && ms(l.startTime) < Date.now() + HORIZON && ms(l.endTime) > Date.now());
+let following = 0;
+async function followRides() {
+  const run = ++following, legs = relevant().map(x => x.l), ids = [...new Set(legs.map(l => l.tripId))].slice(0, 15);
+  const done = await Promise.allSettled(ids.map(async id => {
+    const full = (await get('v6/trip?' + new URLSearchParams({ tripId: id }))).legs.find(x => x.legGeometry);
+    const stops = toStops(full), segs = split(stops, decode(full.legGeometry.points, full.legGeometry.precision));
+    for (const l of legs) if (l.tripId === id) update(l, full, stops, segs);
+  }));
+  if (run !== following) return;
+  for (const d of done) if (d.reason) console.error(d.reason);
+  if (ids.length) { failed = done.every(d => d.reason); if (!failed) updated = Date.now(); }
+}
+function update(l, full, stops, segs) {
+  const a = indexOf(stops, l.from), b = indexOf(stops, l.to);
+  l.full = { stops, segs, a, b };
+  if (a >= 0 && stops[a].departure) l.startTime = stops[a].departure;
+  if (b >= 0 && stops[b].arrival) l.endTime = stops[b].arrival;
+  l.realTime = full.realTime;
+  l.cancelled = full.cancelled || stops[a]?.cancelled || stops[b]?.cancelled;
 }
 
 // The last stretch of a vehicle's way in three parts, fading out towards the back
@@ -135,13 +133,17 @@ const trailOf = (segs, now, length, color, strength) => [.3, .6, 1].flatMap((opa
 function drawVehicles(now) {
   const badges = [], trails = [];
   if (chosen) { if (tracked) trails.push(...tracked.trails); }
-  else for (const segs of vehicles) {
-    for (const s of segs) if (s.arr > now - 150000) s.path ??= decode(s.poly, 5);
-    const live = segs.filter(s => s.path?.length), v = vehicleAt(live, now);
-    if (!v || (v.at && v.next === 0)) continue;
-    const s = live[v.at ? v.next : v.next - 1], opacity = s.live ? 1 : .5;
-    badges.push(point(v.pos, { icon: `${s.kind}|${s.color}|${s.line}`, line: s.line, live: s.live, next: s.next, arr: s.arr, planned: s.planned, opacity }));
-    trails.push(...trailOf(live, now, 150000, s.color, opacity));
+  else {
+    const seen = new Set();
+    for (const { l, trip } of relevant()) {
+      if (!l.full || seen.has(l.tripId)) continue;
+      const v = vehicleAt(l.full.segs, now);
+      if (!v || (v.at && v.next === 0) || v.next > l.full.b) continue; // not started, or past the exit
+      seen.add(l.tripId);
+      const opacity = l.realTime ? 1 : .6;
+      badges.push(point(v.pos, { icon: `${kind(l)}|${color(l)}|${lineName(l)}`, trip, opacity }));
+      trails.push(...trailOf(l.full.segs, now, 300000, color(l), opacity));
+    }
   }
   map.getSource('vehicles').setData(points(badges));
   map.getSource('trails').setData(points(trails));
@@ -154,17 +156,17 @@ const firstFix = new Promise((ok, no) => {
 });
 firstFix.then(() => { if (!chosen) map.easeTo({ center: [me.lon, me.lat], zoom: 14.5, offset: offset(), duration: 0 }); }, () => {});
 const showMe = () => me && map.getSource('me')?.setData(points([point([me.lon, me.lat])]));
-$('locate').onclick = () => firstFix.then(() => map.easeTo({ center: [me.lon, me.lat], zoom: 15, offset: offset() }), () => { $('status').textContent = 'Location is off for this site'; });
+$('locate').onclick = () => firstFix.then(() => map.easeTo({ center: [me.lon, me.lat], zoom: 15, offset: offset() }), () => message('Location is off for this site. You can type where you start.'));
 
 // ---- search ----
 const recent = () => { try { return JSON.parse(localStorage.recent) || []; } catch { return []; } };
 const saveRecent = p => { try { localStorage.recent = JSON.stringify([p, ...recent().filter(r => r.name !== p.name)].slice(0, 6)); } catch {} };
-const search = async text => {
-  const c = me || { lat: MUNICH[1], lon: MUNICH[0] };
+export const search = async text => {
+  const c = map.getCenter(); // what you look at, so that it also works for a trip far away
   const seen = new Set();
-  return (await get('v1/geocode?' + new URLSearchParams({ text, place: `${c.lat},${c.lon}`, placeBias: 5 })))
+  return (await get('v1/geocode?' + new URLSearchParams({ text, place: `${c.lat},${c.lng}`, placeBias: 5 })))
     .filter(p => p.modes?.join() !== 'RIDE_SHARING')
-    .map(p => ({ name: p.name, lat: p.lat, lon: p.lon, area: p.areas?.find(a => a.default)?.name || '', stop: p.type === 'STOP', key: p.id?.match(/de:\d+:\d+/)?.[0] })) // key: the same station in several feeds
+    .map(p => ({ name: p.name, lat: p.lat, lon: p.lon, area: [p.areas?.find(a => a.default)?.name, p.country !== 'DE' && p.country].filter(Boolean).join(', '), stop: p.type === 'STOP', key: p.id?.match(/de:\d+:\d+/)?.[0] })) // key: the same station in several feeds
     .filter(p => { const k = p.key || p.name + p.area + p.stop; return !seen.has(k) && seen.add(k); }).slice(0, 7);
 };
 const FIELDS = Object.keys(sel);
@@ -197,6 +199,14 @@ for (const id of FIELDS) {
 $('form').onsubmit = e => { e.preventDefault(); if (places[0] && $(field).value.trim()) pick(places[0]); };
 const message = html => { places = []; $('list').innerHTML = `<p class="msg">${html}</p>`; };
 
+// Used by My trip
+export const current = () => chosen;
+export function goTo(p) {
+  chosen = null;
+  sel.to = p; sel.via0 = sel.via1 = null;
+  $('mode').value = 'now'; $('time').hidden = true; $('form').hidden = false;
+  stopTyping();
+}
 function pick(p) {
   sel[field] = p;
   saveRecent(p);
@@ -239,13 +249,13 @@ const leaveAt = t => {
   const i = t.legs.findIndex(l => l.mode !== 'WALK');
   return i < 0 ? Date.now() : ms(t.legs[i].startTime) - t.legs.slice(0, i).reduce((s, l) => s + l.duration * 1000 + (l.stay?.ms || 0), 0);
 };
-const day = t => new Date(t).toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'Europe/Berlin' });
-const when = (t, sentence) => {
+const day = (t, tz) => new Date(t).toLocaleDateString('en-GB', { weekday: 'short', timeZone: tz });
+const when = (t, sentence, tz) => {
   const m = Math.floor((t - Date.now()) / 60000);
   if (m < 1) return 'now';
   if (m < 60) return (sentence ? 'in ' : '') + m + ' min';
-  const at = clock(t);
-  return m < 1440 && day(t) === day(Date.now()) ? (sentence ? 'at ' : '') + at : `${day(t)} ${at}`;
+  const at = clock(t, tz);
+  return m < 1440 && day(t, tz) === day(Date.now(), tz) ? (sentence ? 'at ' : '') + at : `${day(t, tz)} ${at}`;
 };
 const delay = (real, planned) => {
   const m = Math.round((real - planned) / 60000);
@@ -295,7 +305,7 @@ let planRun = 0;
 async function plan(loud) {
   const run = ++planRun;
   if (loud) {
-    chosen = tracked = null; draw(); message('Finding connections…');
+    chosen = tracked = null; trips = []; draw(); message('Finding connections…');
     await new Promise(r => setTimeout(r, 300)); // several quick changes: only the last one asks the server
     if (run !== planRun) return;
   }
@@ -307,21 +317,31 @@ async function plan(loud) {
     if (run !== planRun) return;
     trips = found;
     planned = Date.now(); failed = false;
-    if (!chosen) showTrips();
+    if (!chosen) {
+      showTrips(); draw();
+      if (loud) fitTrips();
+      await followRides();
+      if (!chosen && run === planRun) showTrips();
+    }
   } catch (e) {
     console.error(e); failed = true;
     if (loud && run === planRun) message('Transitous is not answering. <button id="retry" class="b" style="background:#0065ae">Try again</button>');
   }
 }
+// With the live delay of the last ride
+const arrival = t => {
+  const i = t.legs.findLastIndex(l => l.mode !== 'WALK');
+  return i < 0 ? ms(t.endTime) : ms(t.legs[i].endTime) + t.legs.slice(i + 1).reduce((s, l) => s + l.duration * 1000, 0);
+};
 function showTrips() {
   if ($('sheet').classList.contains('typing')) return;
   const list = trips.map((t, i) => ({ t, i, leave: leaveAt(t) })).filter(x => x.leave > Date.now() - 60000);
   if (!list.length) return message(later() ? 'No connection found for this time.' : 'No connection found for now.');
   $('list').innerHTML = list.map(({ t, i, leave }) => {
-    const r = rides(t), end = ms(t.endTime);
+    const r = rides(t), end = arrival(t), tz = r[0]?.from.tz, tzEnd = r.at(-1)?.to.tz;
     if (!r.length) return `<button class="row" data-trip="${i}"><div class="when">Walk<b>${Math.round(t.duration / 60)} min</b></div><div>Arrive ${clock(end)}<small>On foot all the way</small></div></button>`;
     const f = r[0], gone = r.some(l => l.cancelled);
-    return `<button class="row" data-trip="${i}"><div class="when">Leave<b data-leave="${leave}"${when(leave).length > 6 ? ' class="long"' : ''}>${when(leave)}</b></div><div><div class="badges">${r.map(badge).join('<i>›</i>')}</div>${clock(ms(f.startTime))} from ${esc(f.from.name)}<small>${gone ? '<span class="late">Cancelled</span>' : f.realTime ? delay(ms(f.startTime), ms(f.scheduledStartTime)) : 'Timetable only'}, arrive ${clock(end)} (${Math.round((end - leave) / 60000)} min)</small></div></button>`;
+    return `<button class="row" data-trip="${i}"><div class="when">Leave<b data-leave="${leave}" data-tz="${esc(tz)}"${when(leave, false, tz).length > 6 ? ' class="long"' : ''}>${when(leave, false, tz)}</b></div><div><div class="badges">${r.map(badge).join('<i>›</i>')}</div>${clock(ms(f.startTime), tz)} from ${esc(f.from.name)}<small>${gone ? '<span class="late">Cancelled</span>' : f.realTime ? delay(ms(f.startTime), ms(f.scheduledStartTime)) : 'Timetable only'}, arrive ${clock(end, tzEnd)} (${Math.round((end - leave) / 60000)} min)</small></div></button>`;
   }).join('');
 }
 
@@ -332,18 +352,7 @@ const indexOf = (stops, s) => { const i = stops.findIndex(x => x.id === s.stopId
 async function refreshChosen() {
   const t = chosen;
   if (!t || document.hidden) return;
-  try {
-    await Promise.all(rides(t).map(async l => {
-      const full = (await get('v6/trip?' + new URLSearchParams({ tripId: l.tripId }))).legs.find(x => x.legGeometry);
-      const stops = toStops(full), a = indexOf(stops, l.from), b = indexOf(stops, l.to);
-      l.full = { stops, segs: split(stops, decode(full.legGeometry.points, full.legGeometry.precision)), a, b };
-      if (a >= 0 && stops[a].departure) l.startTime = stops[a].departure;
-      if (b >= 0 && stops[b].arrival) l.endTime = stops[b].arrival;
-      l.realTime = full.realTime;
-      l.cancelled = full.cancelled || stops[a]?.cancelled || stops[b]?.cancelled;
-    }));
-    updated = Date.now(); failed = false;
-  } catch (e) { console.error(e); failed = true; }
+  await followRides();
   if (t === chosen) { showChosen(); tick(); }
 }
 function tooTight(t, leg) { // the previous ride arrives too late for the walk to this one
@@ -373,35 +382,41 @@ function showChosen() {
     const stay = l.stay ? `<div class="stay">Your stop: ${Math.round(free / 60000)} min at ${esc(l.stay.name)}</div>` : '';
     if (l.mode === 'WALK') return `<div class="walk">Walk ${Math.max(1, Math.round(l.duration / 60))} min to ${esc(l.to.name)}</div>${stay}`;
     const track = l.from.track || l.from.scheduledTrack;
-    return `<div class="leg" style="--c:${color(l)}"><time>${clock(ms(l.startTime))}</time><div class="rail"></div><div class="what"><b>${esc(l.from.name)}</b>${track ? `, platform ${esc(track)}` : ''}<div class="badges" style="margin-top:6px">${badge(l)} to ${esc(l.headsign)}</div><small>${l.cancelled ? '<span class="late">Cancelled</span>' : l.realTime ? delay(ms(l.startTime), ms(l.scheduledStartTime)) : 'Timetable only'}${tooTight(t, l) ? ', <span class="late">you may miss this change</span>' : ''}</small></div><time>${clock(ms(l.endTime))}</time><div class="off"><b>${esc(l.to.name)}</b></div></div>${stay}`;
+    return `<div class="leg" style="--c:${color(l)}"><time>${clock(ms(l.startTime), l.from.tz)}</time><div class="rail"></div><div class="what"><b>${esc(l.from.name)}</b>${track ? `, platform ${esc(track)}` : ''}<div class="badges" style="margin-top:6px">${badge(l)} to ${esc(l.headsign)}</div><small>${l.cancelled ? '<span class="late">Cancelled</span>' : l.realTime ? delay(ms(l.startTime), ms(l.scheduledStartTime)) : 'Timetable only'}${tooTight(t, l) ? ', <span class="late">you may miss this change</span>' : ''}</small></div><time>${clock(ms(l.endTime), l.to.tz)}</time><div class="off"><b>${esc(l.to.name)}</b></div></div>${stay}`;
   });
-  $('list').innerHTML = '<div class="track" id="track"></div>' + legs.join('');
+  $('list').innerHTML = '<div class="track" id="track"></div>' + legs.join('') + (rides(t).length ? '<button class="wide" data-save>Save to My trip</button>' : '');
   $('scroll').scrollTop = top;
 }
 function follow(now) {
   const l = rides(chosen).find(x => now < ms(x.endTime));
   if (!l) { tracked = null; return ['Trip finished', '']; }
   const board = ms(l.startTime), first = l === rides(chosen)[0], leave = leaveAt(chosen);
-  const head = l.cancelled ? `${lineName(l)} is cancelled` : now >= board ? `Get off at ${l.to.name}, ${clock(ms(l.endTime))}`
-    : first && leave > now ? `Leave ${when(leave, true)}` : `${lineName(l)} leaves ${when(board, true)}`;
+  const head = l.cancelled ? `${lineName(l)} is cancelled` : now >= board ? `Get off at ${l.to.name}, ${clock(ms(l.endTime), l.to.tz)}`
+    : first && leave > now ? `Leave ${when(leave, true, l.from.tz)}` : `${lineName(l)} leaves ${when(board, true, l.from.tz)}`;
   if (!l.full) return [head, `Locating the ${lineName(l)}…`];
   const { stops, segs, a, b } = l.full, v = vehicleAt(segs, now);
   if (!v) { tracked = null; return [head, '']; }
   tracked = { badge: point(v.pos, { icon: `${kind(l)}|${color(l)}|${lineName(l)}`, opacity: 1 }), trails: trailOf(segs, now, 600000, color(l), 1) };
-  if (v.next === 0) return [head, `${lineName(l)} starts at ${stops[0].name} ${when(stops[0].dep, true)}`];
+  if (v.next === 0) return [head, `${lineName(l)} starts at ${stops[0].name} ${when(stops[0].dep, true, l.from.tz)}`];
   const n = (now >= board ? b : a) - v.next;
   const where = `${lineName(l)} is ${v.at ? 'at' : 'arriving at'} ${stops[v.next].name}`;
   return [head, n > 0 ? `${where}, ${n} ${n === 1 ? 'stop' : 'stops'} before ${now >= board ? 'your exit' : 'you'}` : where];
 }
+// The chosen connection, or all on offer as thinner lines
 function draw() {
-  if (!map.getSource('route')) return;
-  map.getSource('route').setData(points(chosen ? chosen.legs.map(l => lineOf(decode(l.legGeometry.points, l.legGeometry.precision), l.mode === 'WALK' ? { color: '#5b6570', width: 3 } : { color: color(l), width: 5 })) : []));
+  map.getSource('route')?.setData(points((chosen ? [chosen] : trips).flatMap(t => t.legs.map(l =>
+    lineOf(decode(l.legGeometry.points, l.legGeometry.precision), l.mode === 'WALK' ? { color: '#5b6570', width: chosen ? 3 : 1 } : { color: color(l), width: chosen ? 5 : 3 })))));
+}
+function fitTrips() {
+  const box = new maplibregl.LngLatBounds();
+  for (const t of trips) for (const l of t.legs) for (const p of decode(l.legGeometry.points, l.legGeometry.precision)) box.extend(p);
+  if (!box.isEmpty()) map.fitBounds(box, { padding: padding(), maxZoom: 16 });
 }
 function home() {
   chosen = tracked = null; $('form').hidden = false; typing(false); draw();
   if (sel.to) showTrips(); else showPlaces(recent());
 }
-$('back').onclick = () => { if ($('sheet').classList.contains('typing')) return stopTyping(); home(); if (me) map.easeTo({ center: [me.lon, me.lat], zoom: 14.5, offset: offset() }); loadVehicles(); if (Date.now() - planned > 60000) plan(); };
+$('back').onclick = () => { if ($('sheet').classList.contains('typing')) return stopTyping(); home(); fitTrips(); followRides(); if (Date.now() - planned > 60000) plan(); };
 $('list').onclick = e => {
   const b = e.target.closest('button');
   if (!b) return;
@@ -422,12 +437,12 @@ function tick() {
   }
   drawVehicles(now);
   map.getSource('tracked').setData(points(chosen && tracked ? [tracked.badge] : []));
-  for (const el of document.querySelectorAll('[data-leave]')) el.textContent = when(+el.dataset.leave);
-  $('status').textContent = failed ? `No connection${updated ? ', data from ' + clock(updated) : ''}` : !chosen && map.getZoom() < 12 ? 'Zoom in to see vehicles' : updated ? `Live, ${clock(updated)}` : 'Loading…';
+  for (const el of document.querySelectorAll('[data-leave]')) el.textContent = when(+el.dataset.leave, false, el.dataset.tz || undefined);
+  $('status').hidden = !failed && !((chosen || trips.length) && updated);
+  $('status').textContent = failed ? 'No connection' + (updated ? ', data from ' + clock(updated) : '') : `Live, ${clock(updated)}`;
 }
-setInterval(loadVehicles, 120000);
-setInterval(() => { if (document.hidden) return; if (chosen) refreshChosen(); else if (sel.to && !vias().length) plan(); }, 60000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { loadVehicles(); if (chosen) refreshChosen(); else if (sel.to) plan(); } });
+setInterval(() => { if (document.hidden) return; if (chosen) refreshChosen(); else if (sel.to && !vias().length) plan(); else followRides(); }, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (chosen) refreshChosen(); else if (sel.to) plan(); } });
 
 // ---- opened from an iOS Shortcut: #to=Marienplatz or #to=48.137,11.575 ----
 async function fromHash() {

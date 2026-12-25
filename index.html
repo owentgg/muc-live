@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>Abfahrt</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="Live buses, trams, U-Bahn and S-Bahn in Munich, and which one to catch.">
+<meta name="description" content="Travel organizer: live connections anywhere, flights, trains, hotels and a day-by-day plan.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="robots" content="noindex">
@@ -38,7 +38,8 @@ input::placeholder{color:var(--dim);opacity:1}
 .field button{width:44px;height:44px;text-align:center;font-size:22px}
 #options{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 #options>*{height:44px;padding:0 14px;border-radius:22px;background:var(--field)}
-#scroll{overflow-y:auto;overscroll-behavior:contain;padding:0 18px calc(14px + env(safe-area-inset-bottom))}
+#go,#trip{display:flex;flex-direction:column;min-height:0}#go{flex:1}
+#scroll,#trip{overflow-y:auto;overscroll-behavior:contain;padding:0 18px 14px}
 .row{display:flex;width:100%;gap:14px;align-items:center;min-height:58px;padding:12px 0;border-top:1px solid var(--line)}
 .row>div{flex:1;min-width:0}
 .row>.when{flex:none;width:84px;font-size:14px;line-height:1.15;color:var(--dim)}
@@ -67,9 +68,35 @@ small{display:block;font-size:14px;color:var(--dim)}
 #locate{position:fixed;top:calc(12px + env(safe-area-inset-top));right:12px;width:46px;height:46px;border-radius:50%;display:grid;place-items:center}
 footer{font-size:13px;color:var(--dim);margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
 footer a{color:inherit}
+summary{cursor:pointer;min-height:32px}
+#tabs{display:flex;flex:none;border-top:1px solid var(--line);padding:4px 12px calc(4px + env(safe-area-inset-bottom))}
+#tabs button{flex:1;height:48px;border-radius:12px;text-align:center;color:var(--dim);font-weight:600}
+#tabs [aria-selected=true]{color:var(--ink);background:var(--field)}
+.typing #tabs{display:none}
+h2{font-size:17px;margin:20px 0 4px}
+#new{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:16px 0 0}
+#new button{display:grid;justify-items:center;gap:6px;padding:10px 0;border-radius:14px;background:var(--field);font-size:14px}
+.tile{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;color:#fff;flex:none}.tile svg{width:20px;height:20px}
+.item{display:flex;align-items:center;gap:12px;width:100%;min-height:58px;padding:8px 0;border-top:1px solid var(--line)}
+.item time{width:46px;flex:none;font-weight:600;font-variant-numeric:tabular-nums}.item>span:last-child{min-width:0;overflow-wrap:anywhere}
+.stay-night{min-height:44px}.stay-night .tile{width:24px;height:24px;border-radius:7px;margin:0 5px}.stay-night .tile svg{width:14px;height:14px}.stay-night b{font-weight:400;color:var(--dim)}
+.past{opacity:.55}
+.wide{display:block;width:100%;margin-top:14px;padding:12px;border-radius:14px;background:var(--field);text-align:center;color:var(--blue);font-weight:600}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}.tools>*{padding:10px 14px;border-radius:22px;background:var(--field)}
+.file{cursor:pointer;position:relative}.file input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}.file:focus-within{outline:2px solid var(--blue)}
+dialog{border:0;padding:0 18px calc(18px + env(safe-area-inset-bottom));width:min(100%,460px);max-width:none;max-height:92dvh;margin:auto auto 0;border-radius:24px 24px 0 0;background:#171d24;color:var(--ink);overscroll-behavior:contain}
+dialog::backdrop{background:#0009}dialog form{padding:0}
+dialog header{display:flex;align-items:center;gap:12px;position:sticky;top:0;background:#171d24;padding:16px 0 10px;z-index:1}dialog header h2{flex:1;margin:0;font-size:22px;overflow-wrap:anywhere}
+[data-close]{width:44px;height:44px;font-size:26px;text-align:center}
+dl{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;margin:4px 0 16px}dt{color:var(--dim)}dd{margin:0;overflow-wrap:anywhere;white-space:pre-line}
+.actions{display:grid;gap:8px}.actions>*{padding:13px 16px;border-radius:14px;background:var(--field);text-decoration:none;color:var(--ink);font-weight:600}.actions .late{color:var(--late)}
+.input{display:block;margin-top:12px;font-size:14px;color:var(--dim)}.input input,.input textarea{display:block;width:100%;margin-top:4px;padding:0 12px;background:var(--field);font:16px/1.4 inherit;font-size:16px;color:var(--ink);border:0;border-radius:12px;min-height:48px}.input textarea{padding:12px}
+.suggest button{display:block;width:100%;padding:10px 12px;border-bottom:1px solid var(--line)}
+.save{background:var(--blue);color:#08131d}
+#logo{position:fixed;left:12px;top:calc(56px + env(safe-area-inset-top));height:22px}
 .maplibregl-popup-content{background:#12171d;color:var(--ink);font:15px/1.4 -apple-system,system-ui,sans-serif;border-radius:12px;padding:10px 14px}
 .maplibregl-popup-tip,.typing footer,[hidden]{display:none!important}
-@media(min-width:800px){#sheet,#sheet.typing{inset:16px auto auto 16px;width:400px;max-height:calc(100dvh - 32px);border-radius:24px;padding:0}#status{left:432px}}
+@media(min-width:800px){#sheet,#sheet.typing{inset:16px auto auto 16px;width:400px;max-height:calc(100dvh - 32px);border-radius:24px;padding:0}dialog{margin:auto;border-radius:24px}#status{left:432px}}
 </style>
 </head>
 <body>
@@ -77,6 +104,7 @@ footer a{color:inherit}
 <div id="status" role="status">Loading…</div>
 <button id="locate" aria-label="Show my location"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="6"/><path d="M12 1v5M12 18v5M1 12h5M18 12h5"/></svg></button>
 <main id="sheet">
+<div id="go">
 <button id="back" hidden></button>
 <form id="form" autocomplete="off">
 <div id="fields">
@@ -91,9 +119,22 @@ footer a{color:inherit}
 <input id="time" type="datetime-local" aria-label="Date and time" hidden>
 </div>
 </form>
-<div id="scroll"><div id="list"></div><footer>Positions are estimated from the timetable and live delays. Data: <a href="https://transitous.org/sources/">Transitous</a>. Aerial images: Bayerische Vermessungsverwaltung – <a href="https://www.geodaten.bayern.de">www.geodaten.bayern.de</a> (<a href="https://creativecommons.org/licenses/by/4.0/deed.en">CC BY 4.0</a>), dimmed. Labels: <a href="https://openfreemap.org">OpenFreeMap</a>, © <a href="https://www.openmaptiles.org/">OpenMapTiles</a>, © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>. <a href="https://github.com/owentgg/muc-live">Code and contact</a></footer></div>
+<div id="scroll"><div id="list"></div><footer>Vehicle positions are estimated from the timetable and live delays. Data: <a href="https://transitous.org/sources/">Transitous</a>. <details><summary>Map credits and contact</summary>Satellite: <a href="https://s2maps.eu">Sentinel-2 cloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2024, <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>). Aerial photos: Bayerische Vermessungsverwaltung – <a href="https://www.geodaten.bayern.de">www.geodaten.bayern.de</a> (CC BY 4.0), <a href="https://basemap.at">basemap.at</a> (CC BY 4.0), © swisstopo, IGN France (Licence Ouverte), Beeldmateriaal Nederland via PDOK (CC BY 4.0), PNOA © <a href="https://www.scne.es">scne.es</a> (CC BY 4.0), USGS, <a href="https://maps.gsi.go.jp/development/ichiran.html">GSI Japan</a>, all dimmed. Labels: <a href="https://openfreemap.org">OpenFreeMap</a>, © <a href="https://www.openmaptiles.org/">OpenMapTiles</a>, © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>. Flight routes: <a href="https://www.adsbdb.com">adsbdb</a>. <a href="https://github.com/owentgg/muc-live">Code and contact</a></details></footer></div>
+</div>
+<div id="trip" hidden>
+<div id="new"></div>
+<div id="days"></div>
+<p class="msg" id="install" hidden>Tip: tap Share, then "Add to Home Screen", and enter your bookings there. Safari itself can delete them if you do not open the site for a while.</p>
+<div class="tools"><button id="backup">Back up</button><label class="file">Restore<input type="file" id="restore" accept="application/json,.json"></label></div>
+<details><summary>Sharper satellite images everywhere</summary><label class="input">Your own free <a href="https://cloud.maptiler.com/account/keys/" target="_blank" rel="noopener">MapTiler key</a>, stored only on this device<input id="mapkey" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"></label></details>
+<p class="msg" id="tripnote" role="status"></p>
+<footer>Your bookings are stored only on this device. Looking up a flight number asks adsbdb.com, and searching a place asks Transitous.</footer>
+</div>
+<nav id="tabs" role="tablist"><button role="tab" data-tab="go" aria-selected="true">Connections</button><button role="tab" data-tab="trip" aria-selected="false">My trip</button></nav>
 </main>
+<dialog id="dialog"></dialog>
+<a id="logo" href="https://www.maptiler.com" hidden><img src="https://api.maptiler.com/resources/logo.svg" alt="MapTiler" height="22"></a>
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.js" integrity="sha384-X6kbdejl82fAIaiA17OIV7LfhWyT6rQvwuUjE6h1+vcrMM+DMjVkzy6lgHDrNksF" crossorigin="anonymous"></script>
-<script type="module" src="app.js"></script>
+<script type="module" src="itinerary.js"></script>
 </body>
 </html>

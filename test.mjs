@@ -17,3 +17,33 @@ assert.equal(vehicleAt(segs, 230), null);                                       
 const t = trail(segs, 50, 170); near(t[0], [11, 48.05]); near(t.at(-1), [11, 48.25]);                 // across a stop
 assert.deepEqual(trail(segs, -90, -10), []);
 console.log('ok');
+
+// ---- bookings ----
+import { deflateRawSync } from 'node:zlib';
+import { arc, byDay, readBarcode, readPass } from './trips.js';
+const plan = byDay([
+  { id: 1, type: 'hotel', start: '2026-12-30T15:00', end: '2027-01-02T11:00' },
+  { id: 2, type: 'flight', start: '2026-12-30T08:15', end: '2026-12-30T10:00' },
+  { id: 3, type: 'train', start: '2027-01-02T12:30' },
+]);
+assert.deepEqual(plan.map(d => [d.day, ...d.entries.map(e => e.item.id + e.part)]), [
+  ['2026-12-30', '2start', '1start'], ['2026-12-31', '1stay'], ['2027-01-01', '1stay'], ['2027-01-02', '1end', '3start']]);
+const code = 'M1DESMARAIS/LUC       EABC123 YULFRAAC 0834 326J001A0025 100';
+assert.deepEqual(readBarcode(code, new Date(2026, 10, 1)), { flight: 'AC834', from: 'YUL', to: 'FRA', date: '2026-11-22', ref: 'ABC123', seat: '1A' });
+assert.equal(readBarcode(code.replace(' 326', ' 003'), new Date(2026, 11, 25)).date, '2027-01-03'); // new year
+assert.equal(readBarcode('https://example.com'), null);
+const zip = (name, text, deflate) => { // smallest valid archive with one file
+  const raw = Buffer.from(text), data = deflate ? deflateRawSync(raw) : raw, n = Buffer.from(name), m = deflate ? 8 : 0;
+  const l = Buffer.alloc(30); l.writeUInt32LE(0x04034b50); l.writeUInt16LE(m, 8); l.writeUInt32LE(data.length, 18); l.writeUInt16LE(n.length, 26);
+  const c = Buffer.alloc(46); c.writeUInt32LE(0x02014b50); c.writeUInt16LE(m, 10); c.writeUInt32LE(data.length, 20); c.writeUInt16LE(n.length, 28);
+  const e = Buffer.alloc(22); e.writeUInt32LE(0x06054b50); e.writeUInt16LE(1, 10); e.writeUInt32LE(30 + n.length + data.length, 16);
+  const b = Buffer.concat([l, n, data, c, n, e]); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length);
+};
+for (const deflate of [true, false]) {
+  const pass = await readPass(zip('pass.json', JSON.stringify({ barcodes: [{ message: code }], semantics: { originalDepartureDate: '2026-11-22T18:40:00-05:00', originalArrivalDate: '2026-11-23T07:00:00Z' } }), deflate), new Date(2026, 10, 1));
+  assert.equal(pass.flight, 'AC834'); assert.equal(pass.start, '2026-11-22T18:40'); assert.equal(pass.end, '');
+}
+assert.equal(await readPass(zip('pass.json', '{"barcode":{"message":"LOYALTY"}}', true)), null);
+const pacific = arc({ lat: 35.5, lon: 139.8 }, { lat: 37.6, lon: -122.4 });
+assert.ok(pacific.every((p, i) => !i || Math.abs(p[0] - pacific[i - 1][0]) < 20)); assert.ok(Math.abs(pacific.at(-1)[0] - 237.6) < 1e-6);
+console.log('bookings ok');
