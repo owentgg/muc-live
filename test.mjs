@@ -47,3 +47,18 @@ assert.equal(await readPass(zip('pass.json', '{"barcode":{"message":"LOYALTY"}}'
 const pacific = arc({ lat: 35.5, lon: 139.8 }, { lat: 37.6, lon: -122.4 });
 assert.ok(pacific.every((p, i) => !i || Math.abs(p[0] - pacific[i - 1][0]) < 20)); assert.ok(Math.abs(pacific.at(-1)[0] - 237.6) < 1e-6);
 console.log('bookings ok');
+
+// ---- sheet ----
+import { readSheet } from './trips.js';
+const sheet = readSheet(`Type,Title,From,To,Start,End,Booking,Seat,Link,Note\r
+flight,LH 400,Frankfurt Airport,"New York, JFK",2026-12-28 10:55,2026-12-28 13:50:00,X7,12A,https://a.b,"Said ""hi""\nline 2"\r
+Hotel,Example,,Berlin,28.12.2026,31.12.2026,,,,\r
+train,ICE 29,A,B,12/28/2026 9:00,,,,,\r
+bus,x,,,2026-12-28,,,,,\r
+hotel,No end,,,2026-12-28,,,,,`);
+assert.equal(sheet.items.length, 2);
+assert.deepEqual(sheet.items[0].to, { name: 'New York, JFK' }); assert.equal(sheet.items[0].note, 'Said "hi"\nline 2'); assert.equal(sheet.items[0].end, '2026-12-28T13:50');
+assert.deepEqual([sheet.items[1].type, sheet.items[1].start, sheet.items[1].end], ['hotel', '2026-12-28T15:00', '2026-12-31T11:00']);
+assert.deepEqual(sheet.skipped.map(s => s.slice(0, 6)), ['Row 4:', 'Row 5:', 'Row 6:']);
+assert.match(readSheet('a,b\n1,2').skipped[0], /columns/);
+console.log('sheet ok');

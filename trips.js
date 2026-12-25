@@ -78,3 +78,51 @@ export function arc(a, b, n = 64) {
     return [lon, Math.atan2(z, Math.hypot(x, y)) / r];
   });
 }
+
+// ---- a Google Sheet kept by someone else, such as an assistant ----
+export function parseCsv(text) {
+  const rows = [[]];
+  let cell = '', quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) { if (c !== '"') cell += c; else if (text[i + 1] === '"') { cell += c; i++; } else quoted = false; }
+    else if (c === '"') quoted = true;
+    else if (c === ',') { rows.at(-1).push(cell); cell = ''; }
+    else if (c === '\n') { rows.at(-1).push(cell); cell = ''; rows.push([]); }
+    else if (c !== '\r') cell += c;
+  }
+  rows.at(-1).push(cell);
+  return rows.map(r => r.map(c => c.trim())).filter(r => r.some(Boolean));
+}
+// 2026-12-28 10:55 or 28.12.2026 10:55, because Sheets shows dates in the sheet's own country format. 12/28/2026 is refused: day and month could be swapped.
+function readDate(text, noTime) {
+  const m = /^(?:(\d{4})-(\d\d?)-(\d\d?)|(\d\d?)\.(\d\d?)\.(\d{4}))(?:[T ,]+(\d\d?):(\d\d)(?::\d\d)?)?$/.exec(text || '');
+  if (!m) return '';
+  const [y, mo, d] = m[1] ? [m[1], m[2], m[3]] : [m[6], m[5], m[4]];
+  if (+mo < 1 || +mo > 12 || +d < 1 || +d > 31 || +(m[7] || 0) > 23 || +(m[8] || 0) > 59) return '';
+  return `${y}-${pad(+mo)}-${pad(+d)}T${m[7] ? pad(+m[7]) + ':' + m[8] : noTime}`;
+}
+// -> {items, skipped: ['Row 3: ...']}. Row numbers are those seen in the sheet when it has no empty rows.
+export function readSheet(csv) {
+  const [head = [], ...rows] = parseCsv(csv), names = head.map(h => h.toLowerCase());
+  const items = [], skipped = [], seen = new Map();
+  if (!['type', 'title', 'start'].every(n => names.includes(n))) return { items, skipped: ['The first row needs the columns type, title and start.'] };
+  rows.forEach((r, i) => {
+    const v = Object.fromEntries(names.map((n, k) => [n, r[k] || ''])), type = v.type.toLowerCase(), hotel = type === 'hotel';
+    const bad = why => skipped.push(`Row ${i + 2}: ${why}`);
+    if (!['flight', 'train', 'hotel', 'other'].includes(type)) return bad('type has to be flight, train, hotel or other');
+    if (!v.title) return bad('no title');
+    const start = readDate(v.start, hotel ? '15:00' : '00:00'), end = readDate(v.end, hotel ? '11:00' : '00:00');
+    if (!start) return bad('start has to look like 2026-12-28 10:55');
+    if ((v.end || hotel) && !end) return bad('end has to look like 2026-12-28 13:50');
+    const key = `sheet|${type}|${v.title}|${start}`, n = (seen.get(key) || 0) + 1;
+    seen.set(key, n);
+    const item = { id: n > 1 ? `${key}|${n}` : key, type, title: v.title, start, sheet: true };
+    if (end) item.end = end;
+    for (const k of ['seat', 'link', 'note']) if (v[k]) item[k] = v[k];
+    if (v.booking) item.ref = v.booking;
+    for (const k of ['from', 'to']) if (v[k]) item[k] = { name: v[k] };
+    items.push(item);
+  });
+  return { items, skipped };
+}

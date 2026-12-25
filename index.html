@@ -125,10 +125,12 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;margin:4px 0 16px}dt
 <div id="new"></div>
 <div id="days"></div>
 <p class="msg" id="install" hidden>Tip: tap Share, then "Add to Home Screen", and enter your bookings there. Safari itself can delete them if you do not open the site for a while.</p>
+<label class="input">Google Sheet kept by your assistant<input id="sheetlink" type="url" placeholder="Link to the sheet" autocomplete="off"></label>
+<p class="msg" id="sheetnote" role="status"></p>
 <div class="tools"><button id="backup">Back up</button><label class="file">Restore<input type="file" id="restore" accept="application/json,.json"></label></div>
 <details><summary>Sharper satellite images everywhere</summary><label class="input">Your own free <a href="https://cloud.maptiler.com/account/keys/" target="_blank" rel="noopener">MapTiler key</a>, stored only on this device<input id="mapkey" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"></label></details>
 <p class="msg" id="tripnote" role="status"></p>
-<footer>Your bookings are stored only on this device. Looking up a flight number asks adsbdb.com, and searching a place asks Transitous.</footer>
+<footer>Bookings you enter here are stored only on this device. A connected sheet stays in your Google account, and places in it are looked up at Transitous. Looking up a flight number asks adsbdb.com, and searching a place asks Transitous.</footer>
 </div>
 <nav id="tabs" role="tablist"><button role="tab" data-tab="go" aria-selected="true">Connections</button><button role="tab" data-tab="trip" aria-selected="false">My trip</button></nav>
 </main>

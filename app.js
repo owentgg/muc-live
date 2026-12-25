@@ -161,10 +161,10 @@ $('locate').onclick = () => firstFix.then(() => map.easeTo({ center: [me.lon, me
 // ---- search ----
 const recent = () => { try { return JSON.parse(localStorage.recent) || []; } catch { return []; } };
 const saveRecent = p => { try { localStorage.recent = JSON.stringify([p, ...recent().filter(r => r.name !== p.name)].slice(0, 6)); } catch {} };
-export const search = async text => {
+export const search = async (text, placeBias = 5) => {
   const c = map.getCenter(); // what you look at, so that it also works for a trip far away
   const seen = new Set();
-  return (await get('v1/geocode?' + new URLSearchParams({ text, place: `${c.lat},${c.lng}`, placeBias: 5 })))
+  return (await get('v1/geocode?' + new URLSearchParams({ text, place: `${c.lat},${c.lng}`, placeBias })))
     .filter(p => p.modes?.join() !== 'RIDE_SHARING')
     .map(p => ({ name: p.name, lat: p.lat, lon: p.lon, area: [p.areas?.find(a => a.default)?.name, p.country !== 'DE' && p.country].filter(Boolean).join(', '), stop: p.type === 'STOP', key: p.id?.match(/de:\d+:\d+/)?.[0] })) // key: the same station in several feeds
     .filter(p => { const k = p.key || p.name + p.area + p.stop; return !seen.has(k) && seen.add(k); }).slice(0, 7);
