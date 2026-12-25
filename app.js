@@ -321,7 +321,7 @@ async function plan(loud) {
       showTrips(); draw();
       if (loud) fitTrips();
       await followRides();
-      if (!chosen && run === planRun) showTrips();
+      if (!chosen && run === planRun) { showTrips(); if (loud) fitTrips(); }
     }
   } catch (e) {
     console.error(e); failed = true;
@@ -410,7 +410,13 @@ function draw() {
 function fitTrips() {
   const box = new maplibregl.LngLatBounds();
   for (const t of trips) for (const l of t.legs) for (const p of decode(l.legGeometry.points, l.legGeometry.precision)) box.extend(p);
-  if (!box.isEmpty()) map.fitBounds(box, { padding: padding(), maxZoom: 16 });
+  if (box.isEmpty()) return;
+  const centre = box.getCenter();
+  for (const { l } of relevant()) { // approaching vehicles too, unless they are still far out of town
+    const v = l.full && vehicleAt(l.full.segs, Date.now());
+    if (v && v.next <= l.full.a && centre.distanceTo(new maplibregl.LngLat(...v.pos)) < 15000) box.extend(v.pos);
+  }
+  map.fitBounds(box, { padding: padding(), maxZoom: 16 });
 }
 function home() {
   chosen = tracked = null; $('form').hidden = false; typing(false); draw();
