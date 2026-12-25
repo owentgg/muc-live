@@ -150,7 +150,7 @@ function drawVehicles(now) {
 // ---- location ----
 const firstFix = new Promise((ok, no) => {
   if (!navigator.geolocation) return no();
-  navigator.geolocation.watchPosition(p => { me = { lat: p.coords.latitude, lon: p.coords.longitude, name: 'My location' }; showMe(); ok(me); }, () => me || no(), { enableHighAccuracy: true, maximumAge: 15000 });
+  navigator.geolocation.watchPosition(p => { me = { lat: p.coords.latitude, lon: p.coords.longitude, name: 'your start' }; showMe(); ok(me); }, () => me || no(), { enableHighAccuracy: true, maximumAge: 15000 });
 });
 firstFix.then(() => { if (!chosen) map.easeTo({ center: [me.lon, me.lat], zoom: 14.5, offset: offset(), duration: 0 }); }, () => {});
 const showMe = () => me && map.getSource('me')?.setData(points([point([me.lon, me.lat])]));
@@ -159,14 +159,13 @@ $('locate').onclick = () => firstFix.then(() => map.easeTo({ center: [me.lon, me
 // ---- search ----
 const recent = () => { try { return JSON.parse(localStorage.recent) || []; } catch { return []; } };
 const saveRecent = p => { try { localStorage.recent = JSON.stringify([p, ...recent().filter(r => r.name !== p.name)].slice(0, 6)); } catch {} };
-const isStop = p => p.id?.includes('de-DELFI');
-const search = async (text, stopsOnly) => {
+const search = async text => {
   const c = me || { lat: MUNICH[1], lon: MUNICH[0] };
   const seen = new Set();
-  return (await get('v1/geocode?' + new URLSearchParams({ text, place: `${c.lat},${c.lon}`, placeBias: 5, ...stopsOnly && { type: 'STOP' } })))
-    .filter(p => p.type !== 'STOP' || isStop(p)) // other feeds repeat the same stops
-    .map(p => ({ name: p.name, id: p.id, lat: p.lat, lon: p.lon, area: p.areas?.find(a => a.default)?.name || '', stop: p.type === 'STOP' }))
-    .filter(p => { const k = p.name + p.area + p.stop; return !seen.has(k) && seen.add(k); }).slice(0, 7);
+  return (await get('v1/geocode?' + new URLSearchParams({ text, place: `${c.lat},${c.lon}`, placeBias: 5 })))
+    .filter(p => p.modes?.join() !== 'RIDE_SHARING')
+    .map(p => ({ name: p.name, lat: p.lat, lon: p.lon, area: p.areas?.find(a => a.default)?.name || '', stop: p.type === 'STOP', key: p.id?.match(/de:\d+:\d+/)?.[0] })) // key: the same station in several feeds
+    .filter(p => { const k = p.key || p.name + p.area + p.stop; return !seen.has(k) && seen.add(k); }).slice(0, 7);
 };
 const FIELDS = Object.keys(sel);
 let field = 'to', typed = 0, places = [];
@@ -175,7 +174,7 @@ function showPlaces(list) {
   $('list').innerHTML = list.map((p, i) => `<button class="row" data-place="${i}"><div>${esc(p.name)}<small>${p.stop ? 'Stop' : 'Place'}${p.area ? ', ' + esc(p.area) : ''}</small></div></button>`).join('');
 }
 const isVia = id => id.startsWith('via');
-const showRecent = () => showPlaces(recent().filter(p => !isVia(field) || (p.stop && isStop(p))));
+const showRecent = () => showPlaces(recent());
 const typing = on => { $('sheet').classList.toggle('typing', on); $('back').hidden = !on && !chosen; $('back').textContent = on ? '‹ Map' : '‹ All connections'; };
 // A route search still running must not replace the suggestions
 const edit = id => { field = id; planRun++; typing(true); };
@@ -189,8 +188,8 @@ for (const id of FIELDS) {
     setTimeout(async () => {
       if (n !== typed) return;
       try {
-        const found = await search(text, isVia(id));
-        if (n === typed) found.length ? showPlaces(found) : message(isVia(id) ? 'No stop found with this name.' : 'Nothing found. Try a stop name or a street with its number.');
+        const found = await search(text);
+        if (n === typed) found.length ? showPlaces(found) : message('Nothing found. Try a stop name or a street with its number.');
       } catch { if (n === typed) message('Search is not reachable. Check your connection and try again.'); }
     }, 250);
   };
@@ -218,7 +217,7 @@ function stopTyping() {
 for (const i of [0, 1]) {
   $('stay' + i).innerHTML = [0, 5, 10, 15, 20, 30, 45, 60, 90, 120].map(m => `<option value="${m}">${m} min</option>`).join('');
   $('stay' + i).value = 10;
-  $('stay' + i).onchange = () => sel.to && sel['via' + i] && plan(true);
+  $('stay' + i).onchange = () => sel['via' + i] && stopTyping();
 }
 $('fields').onclick = e => { const i = e.target.dataset.remove; if (i) { field = 'via' + i; sel[field] = null; stopTyping(); } };
 $('add').onclick = () => { const id = sel.via0 ? 'via1' : 'via0'; $(id).parentElement.hidden = false; $(id).focus(); };
@@ -229,16 +228,16 @@ $('mode').onchange = () => {
     d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
     $('time').value = d.toISOString().slice(0, 16);
   }
-  if (sel.to) plan(true);
+  stopTyping();
 };
-$('time').onchange = () => sel.to && plan(true);
+$('time').onchange = stopTyping;
 const later = () => $('mode').value !== 'now' && $('time').value;
 
 // ---- connections ----
 const rides = t => t.legs.filter(l => l.mode !== 'WALK');
 const leaveAt = t => {
   const i = t.legs.findIndex(l => l.mode !== 'WALK');
-  return i < 0 ? Date.now() : ms(t.legs[i].startTime) - t.legs.slice(0, i).reduce((s, l) => s + l.duration * 1000, 0);
+  return i < 0 ? Date.now() : ms(t.legs[i].startTime) - t.legs.slice(0, i).reduce((s, l) => s + l.duration * 1000 + (l.stay?.ms || 0), 0);
 };
 const day = t => new Date(t).toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'Europe/Berlin' });
 const when = (t, sentence) => {
@@ -254,6 +253,41 @@ const delay = (real, planned) => {
 };
 const badge = l => `<span class="b" style="background:${color(l)}"><svg viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd" role="img" aria-label="${kind(l)}"><path d="${ICONS[kind(l)]}"/></svg>${esc(lineName(l))}</span>`;
 
+const vias = () => [0, 1].filter(i => sel['via' + i]).map(i => ({ place: sel['via' + i], ms: $('stay' + i).value * 60000 }));
+
+// All ways from a to b, walking included. time: ms, or falsy for now
+async function ways(a, b, time, arriveBy, n) {
+  const d = await get('v6/plan?' + new URLSearchParams({
+    fromPlace: `${a.lat},${a.lon}`, toPlace: `${b.lat},${b.lon}`, numItineraries: n,
+    ...time && { time: new Date(time).toISOString(), arriveBy },
+  }));
+  const all = [...(d.direct || []).slice(0, 1), ...d.itineraries.filter(t => rides(t).length)];
+  for (const t of all) if (t.legs.at(-1).mode === 'WALK') t.legs.at(-1).to.name = b.name;
+  return all;
+}
+// With stops on the way: plan part by part and join. "Arrive by" starts with the last part and works backwards.
+async function journeys(start) {
+  const stops = vias(), places = [start, ...stops.map(s => s.place), sel.to], back = $('mode').value === 'arrive';
+  const time = later() && ms(later());
+  if (!stops.length) return ways(start, sel.to, time, back, 6);
+  const parts = places.slice(1).map((p, i) => [places[i], p]);
+  const [first, ...rest] = back ? parts.toReversed() : parts;
+  let found = (await ways(...first, time, back, 4)).slice(0, 4);
+  for (const [i, part] of rest.entries()) {
+    const stop = back ? stops[stops.length - 1 - i] : stops[i];
+    found = (await Promise.all(found.map(async t => {
+      const limit = back ? ms(t.startTime) - stop.ms : ms(t.endTime) + stop.ms;
+      const fits = (await ways(...part, limit, back, 3)).filter(w => back ? ms(w.endTime) <= limit : ms(w.startTime) >= limit);
+      const next = fits.sort((x, y) => back ? ms(y.startTime) - ms(x.startTime) : ms(x.endTime) - ms(y.endTime))[0];
+      if (!next) return null;
+      const [x, y] = back ? [next, t] : [t, next];
+      x.legs.at(-1).stay = { name: stop.place.name, ms: stop.ms };
+      return { startTime: x.startTime, endTime: y.endTime, duration: (ms(y.endTime) - ms(x.startTime)) / 1000, legs: [...x.legs, ...y.legs] };
+    }))).filter(Boolean);
+  }
+  return found;
+}
+
 let planRun = 0;
 async function plan(loud) {
   const run = ++planRun;
@@ -261,15 +295,10 @@ async function plan(loud) {
   const start = sel.from || me || await firstFix.catch(() => null);
   if (run !== planRun) return;
   if (!start) return message('Allow location for this site, or type where you start.');
-  const vias = [0, 1].filter(i => sel['via' + i]);
   try {
-    const d = await get('v6/plan?' + new URLSearchParams({
-      fromPlace: `${start.lat},${start.lon}`, toPlace: `${sel.to.lat},${sel.to.lon}`, numItineraries: 6,
-      ...later() && { time: new Date($('time').value).toISOString(), arriveBy: $('mode').value === 'arrive' },
-      ...vias.length && { via: vias.map(i => sel['via' + i].id).join(), viaMinimumStay: vias.map(i => $('stay' + i).value).join() },
-    }));
+    const found = await journeys(start);
     if (run !== planRun) return;
-    trips = [...(vias.length ? [] : d.direct || []).slice(0, 1), ...d.itineraries.filter(t => rides(t).length)];
+    trips = found;
     planned = Date.now(); failed = false;
     if (!chosen) showTrips();
   } catch (e) {
@@ -331,9 +360,12 @@ function showChosen() {
   const t = chosen, top = $('scroll').scrollTop;
   $('form').hidden = true; typing(false);
   const legs = t.legs.map((l, i) => {
-    if (l.mode === 'WALK') return `<div class="walk">Walk ${Math.max(1, Math.round(l.duration / 60))} min to ${esc(i === t.legs.length - 1 ? sel.to.name : l.to.name)}</div>`;
-    const track = l.from.track || l.from.scheduledTrack, next = t.legs.slice(i + 1).find(x => x.mode !== 'WALK');
-    const stay = next && [sel.via0, sel.via1].some(v => v?.name === l.to.name) ? `<div class="stay">Your stop: ${Math.round((ms(next.startTime) - ms(l.endTime)) / 60000)} min at ${esc(l.to.name)}</div>` : '';
+    const after = t.legs.slice(i + 1), k = after.findIndex(x => x.mode !== 'WALK');
+    // time at the stop = until the next ride, minus the walk to it
+    const free = k < 0 ? l.stay?.ms : ms(after[k].startTime) - after.slice(0, k).reduce((s, x) => s + x.duration * 1000, 0) - ms(l.endTime);
+    const stay = l.stay ? `<div class="stay">Your stop: ${Math.round(free / 60000)} min at ${esc(l.stay.name)}</div>` : '';
+    if (l.mode === 'WALK') return `<div class="walk">Walk ${Math.max(1, Math.round(l.duration / 60))} min to ${esc(l.to.name)}</div>${stay}`;
+    const track = l.from.track || l.from.scheduledTrack;
     return `<div class="leg" style="--c:${color(l)}"><time>${clock(ms(l.startTime))}</time><div class="rail"></div><div class="what"><b>${esc(l.from.name)}</b>${track ? `, platform ${esc(track)}` : ''}<div class="badges" style="margin-top:6px">${badge(l)} to ${esc(l.headsign)}</div><small>${l.cancelled ? '<span class="late">Cancelled</span>' : l.realTime ? delay(ms(l.startTime), ms(l.scheduledStartTime)) : 'Timetable only'}${tooTight(t, l) ? ', <span class="late">you may miss this change</span>' : ''}</small></div><time>${clock(ms(l.endTime))}</time><div class="off"><b>${esc(l.to.name)}</b></div></div>${stay}`;
   });
   $('list').innerHTML = '<div class="track" id="track"></div>' + legs.join('');
@@ -387,7 +419,7 @@ function tick() {
   $('status').textContent = failed ? `No connection${updated ? ', data from ' + clock(updated) : ''}` : !chosen && map.getZoom() < 12 ? 'Zoom in to see vehicles' : updated ? `Live, ${clock(updated)}` : 'Loading…';
 }
 setInterval(loadVehicles, 120000);
-setInterval(() => { if (document.hidden) return; if (chosen) refreshChosen(); else if (sel.to) plan(); }, 60000);
+setInterval(() => { if (document.hidden) return; if (chosen) refreshChosen(); else if (sel.to && !vias().length) plan(); }, 60000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { loadVehicles(); if (chosen) refreshChosen(); else if (sel.to) plan(); } });
 
 // ---- opened from an iOS Shortcut: #to=Marienplatz or #to=48.137,11.575 ----
