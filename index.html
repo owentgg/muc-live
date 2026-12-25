@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Abfahrt</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Live buses, trams, U-Bahn and S-Bahn in Munich, and which one to catch.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#15181c" media="(prefers-color-scheme: dark)">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.css" integrity="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK" crossorigin="anonymous">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#15181c);--ink:light-dark(#14171a,#f1f3f5);--dim:light-dark(#5c646c,#a3abb3);--line:light-dark(#e3e6e9,#2c3137);--field:light-dark(#eff1f3,#23282e);--late:light-dark(#c01616,#ff8a80);--ok:light-dark(#0b7a3b,#5fd08d);--blue:light-dark(#0065ae,#6db8f2)}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden}
+body{background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif}
+#map{position:fixed;inset:0}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;text-align:left;cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:3px solid var(--blue);outline-offset:-3px}
+#sheet{position:fixed;inset:auto 0 0;max-height:56dvh;display:flex;flex-direction:column;background:var(--bg);border-radius:18px 18px 0 0;box-shadow:0 -2px 18px #0003}
+#sheet.typing{top:0;max-height:none;border-radius:0;padding-top:env(safe-area-inset-top)}
+form{display:grid;gap:8px;padding:14px 16px 10px;margin:0}
+label{display:flex;align-items:center;gap:10px;background:var(--field);border-radius:10px;padding-left:12px;color:var(--dim)}
+label:focus-within{outline:2px solid var(--blue)}label input:focus-visible{outline:0}
+label span{width:2.6em}
+input{flex:1;min-width:0;font:inherit;color:var(--ink);background:none;border:0;height:46px;padding:0 12px 0 0;border-radius:10px}
+input::placeholder{color:var(--dim);opacity:1}
+#scroll{overflow-y:auto;overscroll-behavior:contain;padding:0 16px calc(14px + env(safe-area-inset-bottom))}
+.row{display:flex;width:100%;gap:12px;align-items:center;min-height:56px;padding:10px 0;border-top:1px solid var(--line)}
+.row>div{flex:1;min-width:0}
+.row>.when{flex:none;width:76px;font-size:14px;line-height:1.15;color:var(--dim)}
+.when b{display:block;white-space:nowrap;font-size:24px;letter-spacing:-.02em;color:var(--ink);font-variant-numeric:tabular-nums}
+small{display:block;font-size:14px;color:var(--dim)}
+.b{display:inline-block;min-width:32px;padding:2px 7px;border-radius:5px;color:#fff;font-weight:700;font-size:14px;text-align:center}
+.badges{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-bottom:3px}
+.late{color:var(--late)}.ok{color:var(--ok)}
+.row>.time{flex:none;width:48px;font-variant-numeric:tabular-nums;font-weight:600}
+#back{color:var(--blue);min-height:44px;padding:4px 16px 0}
+.track{padding:2px 0 12px}
+.track strong{display:block;font-size:22px;line-height:1.2;letter-spacing:-.01em}
+.msg{padding:12px 0;color:var(--dim);margin:0}
+#status{position:fixed;top:calc(10px + env(safe-area-inset-top));left:12px;background:var(--bg);padding:5px 11px;border-radius:99px;font-size:13px;box-shadow:0 1px 6px #0003}
+#locate{position:fixed;top:calc(8px + env(safe-area-inset-top));right:12px;width:44px;height:44px;border-radius:50%;background:var(--bg);box-shadow:0 1px 6px #0003;display:grid;place-items:center}
+footer{font-size:13px;color:var(--dim);padding-top:12px;border-top:1px solid var(--line)}
+footer a{color:inherit}
+.maplibregl-popup-content{background:var(--bg);color:var(--ink);font:15px/1.35 -apple-system,system-ui,sans-serif;border-radius:10px}
+.maplibregl-popup-tip{display:none}
+.typing footer{display:none}
+[hidden]{display:none!important}
+@media(min-width:800px){#sheet,#sheet.typing{inset:16px auto auto 16px;width:390px;max-height:calc(100dvh - 32px);border-radius:16px;padding:0}#status{left:422px}}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="status" role="status">Loading…</div>
+<button id="locate" aria-label="Show my location"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="6"/><path d="M12 1v5M12 18v5M1 12h5M18 12h5"/></svg></button>
+<main id="sheet">
+<form id="form" autocomplete="off">
+<label><span>From</span><input id="from" type="search" enterkeyhint="search" placeholder="My location"></label>
+<label><span>To</span><input id="to" type="search" enterkeyhint="search" placeholder="Where to?"></label>
+</form>
+<button id="back" hidden>‹ All connections</button>
+<div id="scroll"><div id="list"></div><footer>Positions are estimated from the timetable and live delays. Data: <a href="https://transitous.org/sources/">Transitous</a>. Map: <a href="https://openfreemap.org">OpenFreeMap</a>, © <a href="https://www.openmaptiles.org/">OpenMapTiles</a>, <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>. <a href="https://github.com/owentgg/muc-live">Code and contact</a></footer></div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.js" integrity="sha384-X6kbdejl82fAIaiA17OIV7LfhWyT6rQvwuUjE6h1+vcrMM+DMjVkzy6lgHDrNksF" crossorigin="anonymous"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
