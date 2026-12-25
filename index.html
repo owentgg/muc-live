@@ -6,50 +6,69 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="Live buses, trams, U-Bahn and S-Bahn in Munich, and which one to catch.">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#15181c" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#12171d">
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="icon" href="icon.png">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.css" integrity="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK" crossorigin="anonymous">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#15181c);--ink:light-dark(#14171a,#f1f3f5);--dim:light-dark(#5c646c,#a3abb3);--line:light-dark(#e3e6e9,#2c3137);--field:light-dark(#eff1f3,#23282e);--late:light-dark(#c01616,#ff8a80);--ok:light-dark(#0b7a3b,#5fd08d);--blue:light-dark(#0065ae,#6db8f2)}
+:root{color-scheme:dark;--glass:#12171de8;--ink:#f4f6f8;--dim:#aab4be;--line:#ffffff1f;--field:#ffffff17;--late:#ff9087;--ok:#6fdc9b;--blue:#7cc0f8}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0;overflow:hidden}
-body{background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif}
+body{background:#1b2127;color:var(--ink);font:16px/1.4 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif}
 #map{position:fixed;inset:0}
 button{font:inherit;color:inherit;background:none;border:0;padding:0;text-align:left;cursor:pointer;touch-action:manipulation}
-:focus-visible{outline:3px solid var(--blue);outline-offset:-3px}
-#sheet{position:fixed;inset:auto 0 0;max-height:56dvh;display:flex;flex-direction:column;background:var(--bg);border-radius:18px 18px 0 0;box-shadow:0 -2px 18px #0003}
+:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+#sheet,#status,#locate{background:var(--glass);-webkit-backdrop-filter:blur(22px) saturate(1.5);backdrop-filter:blur(22px) saturate(1.5);box-shadow:0 0 0 1px #ffffff1a,0 8px 32px #0007}
+#sheet{position:fixed;inset:auto 0 0;max-height:58dvh;display:flex;flex-direction:column;border-radius:24px 24px 0 0}
 #sheet.typing{top:0;max-height:none;border-radius:0;padding-top:env(safe-area-inset-top)}
-form{display:grid;gap:8px;padding:14px 16px 10px;margin:0}
-label{display:flex;align-items:center;gap:10px;background:var(--field);border-radius:10px;padding-left:12px;color:var(--dim)}
-label:focus-within{outline:2px solid var(--blue)}label input:focus-visible{outline:0}
-label span{width:2.6em}
-input{flex:1;min-width:0;font:inherit;color:var(--ink);background:none;border:0;height:46px;padding:0 12px 0 0;border-radius:10px}
+#back{color:var(--blue);min-height:44px;padding:6px 18px 0;align-self:start}
+form{padding:14px 16px 12px;margin:0}
+#back:not([hidden])+form{padding-top:4px}
+#fields{background:var(--field);border-radius:14px}
+.field{display:flex;align-items:center;padding-left:14px;color:var(--dim)}
+.field+.field{border-top:1px solid var(--line)}
+.field label{width:3.1em}
+input,select{font:inherit;color:var(--ink);background:none;border:0;height:48px;border-radius:12px}
+input[type=search]{flex:1;min-width:0;padding:0 10px 0 0}
+input[type=search]:focus{outline:0}.field:focus-within{box-shadow:inset 0 0 0 2px var(--blue);border-radius:14px}
 input::placeholder{color:var(--dim);opacity:1}
-#scroll{overflow-y:auto;overscroll-behavior:contain;padding:0 16px calc(14px + env(safe-area-inset-bottom))}
-.row{display:flex;width:100%;gap:12px;align-items:center;min-height:56px;padding:10px 0;border-top:1px solid var(--line)}
+.field select{color:var(--blue);padding:0 4px}
+.field button{width:44px;height:44px;text-align:center;font-size:22px}
+#options{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+#options>*{height:44px;padding:0 14px;border-radius:22px;background:var(--field)}
+#scroll{overflow-y:auto;overscroll-behavior:contain;padding:0 18px calc(14px + env(safe-area-inset-bottom))}
+.row{display:flex;width:100%;gap:14px;align-items:center;min-height:58px;padding:12px 0;border-top:1px solid var(--line)}
 .row>div{flex:1;min-width:0}
-.row>.when{flex:none;width:76px;font-size:14px;line-height:1.15;color:var(--dim)}
+.row>.when{flex:none;width:84px;font-size:14px;line-height:1.15;color:var(--dim)}
 .when b{display:block;white-space:nowrap;font-size:24px;letter-spacing:-.02em;color:var(--ink);font-variant-numeric:tabular-nums}
+.when b.long{font-size:18px}
 small{display:block;font-size:14px;color:var(--dim)}
-.b{display:inline-block;min-width:32px;padding:2px 7px;border-radius:5px;color:#fff;font-weight:700;font-size:14px;text-align:center}
-.badges{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-bottom:3px}
+.b{display:inline-flex;align-items:center;gap:5px;padding:3px 9px 3px 7px;border-radius:8px;color:#fff;font-weight:700;font-size:15px;line-height:1.3;box-shadow:inset 0 0 0 1px #ffffff40}
+.b svg{width:16px;height:16px}
+.badges{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:5px}
+.badges i{color:var(--dim);font-style:normal}
 .late{color:var(--late)}.ok{color:var(--ok)}
-.row>.time{flex:none;width:48px;font-variant-numeric:tabular-nums;font-weight:600}
-#back{color:var(--blue);min-height:44px;padding:4px 16px 0}
-.track{padding:2px 0 12px}
-.track strong{display:block;font-size:22px;line-height:1.2;letter-spacing:-.01em}
-.msg{padding:12px 0;color:var(--dim);margin:0}
-#status{position:fixed;top:calc(10px + env(safe-area-inset-top));left:12px;background:var(--bg);padding:5px 11px;border-radius:99px;font-size:13px;box-shadow:0 1px 6px #0003}
-#locate{position:fixed;top:calc(8px + env(safe-area-inset-top));right:12px;width:44px;height:44px;border-radius:50%;background:var(--bg);box-shadow:0 1px 6px #0003;display:grid;place-items:center}
-footer{font-size:13px;color:var(--dim);padding-top:12px;border-top:1px solid var(--line)}
+.track{padding:2px 0 16px}
+.track strong{display:block;font-size:28px;line-height:1.15;letter-spacing:-.02em;margin-bottom:3px}
+.leg{display:grid;grid-template-columns:48px 14px minmax(0,1fr);gap:0 12px}
+.leg time{font-variant-numeric:tabular-nums;font-weight:600}
+.leg time:last-of-type{align-self:end;grid-row:2}
+.leg .rail{grid-row:1/3;grid-column:2;position:relative;margin:9px 4px;border-radius:3px;background:var(--c)}
+.leg .rail:before,.leg .rail:after{content:"";position:absolute;left:-4px;width:14px;height:14px;border-radius:50%;background:#fff;border:4px solid var(--c);top:-5px}
+.leg .rail:after{top:auto;bottom:-5px}
+.leg .what{grid-column:3;grid-row:1;padding-bottom:18px}
+.leg .off{grid-column:3;grid-row:2}
+.walk{margin:4px 0 4px 65px;border-left:4px dotted #ffffff66;padding:8px 0 8px 17px;color:var(--dim)}
+.stay{margin:8px 0;padding:10px 14px;border-radius:12px;background:var(--field)}
+.msg{padding:14px 0;color:var(--dim);margin:0}
+#status{position:fixed;top:calc(12px + env(safe-area-inset-top));left:12px;padding:6px 13px;border-radius:99px;font-size:14px}
+#locate{position:fixed;top:calc(12px + env(safe-area-inset-top));right:12px;width:46px;height:46px;border-radius:50%;display:grid;place-items:center}
+footer{font-size:13px;color:var(--dim);margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
 footer a{color:inherit}
-.maplibregl-popup-content{background:var(--bg);color:var(--ink);font:15px/1.35 -apple-system,system-ui,sans-serif;border-radius:10px}
-.maplibregl-popup-tip{display:none}
-.typing footer{display:none}
-[hidden]{display:none!important}
-@media(min-width:800px){#sheet,#sheet.typing{inset:16px auto auto 16px;width:390px;max-height:calc(100dvh - 32px);border-radius:16px;padding:0}#status{left:422px}}
+.maplibregl-popup-content{background:#12171d;color:var(--ink);font:15px/1.4 -apple-system,system-ui,sans-serif;border-radius:12px;padding:10px 14px}
+.maplibregl-popup-tip,.typing footer,[hidden]{display:none!important}
+@media(min-width:800px){#sheet,#sheet.typing{inset:16px auto auto 16px;width:400px;max-height:calc(100dvh - 32px);border-radius:24px;padding:0}#status{left:432px}}
 </style>
 </head>
 <body>
@@ -57,12 +76,21 @@ footer a{color:inherit}
 <div id="status" role="status">Loading…</div>
 <button id="locate" aria-label="Show my location"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="6"/><path d="M12 1v5M12 18v5M1 12h5M18 12h5"/></svg></button>
 <main id="sheet">
+<button id="back" hidden></button>
 <form id="form" autocomplete="off">
-<label><span>From</span><input id="from" type="search" enterkeyhint="search" placeholder="My location"></label>
-<label><span>To</span><input id="to" type="search" enterkeyhint="search" placeholder="Where to?"></label>
+<div id="fields">
+<div class="field"><label for="from">From</label><input id="from" type="search" enterkeyhint="search" placeholder="My location"></div>
+<div class="field" hidden><label for="via0">Via</label><input id="via0" type="search" enterkeyhint="search" placeholder="Stop on the way"><select id="stay0" aria-label="Time at this stop"></select><button type="button" data-remove="0" aria-label="Remove this stop">×</button></div>
+<div class="field" hidden><label for="via1">Via</label><input id="via1" type="search" enterkeyhint="search" placeholder="Stop on the way"><select id="stay1" aria-label="Time at this stop"></select><button type="button" data-remove="1" aria-label="Remove this stop">×</button></div>
+<div class="field"><label for="to">To</label><input id="to" type="search" enterkeyhint="search" placeholder="Where to?"></div>
+</div>
+<div id="options">
+<select id="mode" aria-label="When"><option value="now">Leave now</option><option value="leave">Leave at</option><option value="arrive">Arrive by</option></select>
+<button type="button" id="add">+ Add stop</button>
+<input id="time" type="datetime-local" aria-label="Date and time" hidden>
+</div>
 </form>
-<button id="back" hidden>‹ All connections</button>
-<div id="scroll"><div id="list"></div><footer>Positions are estimated from the timetable and live delays. Data: <a href="https://transitous.org/sources/">Transitous</a>. Map: <a href="https://openfreemap.org">OpenFreeMap</a>, © <a href="https://www.openmaptiles.org/">OpenMapTiles</a>, <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>. <a href="https://github.com/owentgg/muc-live">Code and contact</a></footer></div>
+<div id="scroll"><div id="list"></div><footer>Positions are estimated from the timetable and live delays. Data: <a href="https://transitous.org/sources/">Transitous</a>. Aerial images: Bayerische Vermessungsverwaltung – <a href="https://www.geodaten.bayern.de">www.geodaten.bayern.de</a> (<a href="https://creativecommons.org/licenses/by/4.0/deed.en">CC BY 4.0</a>), dimmed. Labels: <a href="https://openfreemap.org">OpenFreeMap</a>, © <a href="https://www.openmaptiles.org/">OpenMapTiles</a>, © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>. <a href="https://github.com/owentgg/muc-live">Code and contact</a></footer></div>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.js" integrity="sha384-X6kbdejl82fAIaiA17OIV7LfhWyT6rQvwuUjE6h1+vcrMM+DMjVkzy6lgHDrNksF" crossorigin="anonymous"></script>
 <script type="module" src="app.js"></script>

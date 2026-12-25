@@ -14,28 +14,36 @@ export function decode(str, precision) {
   return out;
 }
 
-// Point at a fraction (0..1) of a path's length
-export function pointAt(path, frac) {
-  let total = 0;
-  for (let i = 1; i < path.length; i++) total += dist(path[i - 1], path[i]);
-  let left = total * Math.min(1, Math.max(0, frac));
-  for (let i = 1; i < path.length; i++) {
-    const d = dist(path[i - 1], path[i]);
-    if (d && left <= d) return path[i - 1].map((v, k) => v + (path[i][k] - v) * left / d);
-    left -= d;
-  }
-  return path[path.length - 1];
+// Part of a path between two fractions (0..1) of its length
+export function slicePath(path, f0, f1) {
+  const at = [0];
+  for (let i = 1; i < path.length; i++) at.push(at[i - 1] + dist(path[i - 1], path[i]));
+  const total = at[at.length - 1], a = total * Math.max(0, f0), b = total * Math.min(1, f1);
+  const point = d => {
+    const i = Math.max(1, at.findIndex(x => x >= d)), len = at[i] - at[i - 1];
+    return len ? path[i - 1].map((v, k) => v + (path[i][k] - v) * (d - at[i - 1]) / len) : path[i];
+  };
+  return total ? [point(a), ...path.filter((_, i) => at[i] > a && at[i] < b), point(b)] : [path[0], path[0]];
 }
 
-// stops: [{lon, lat, arr, dep}] in ms. Returns {pos, next}: next = index of the stop it is at or heading to.
-export function vehicleAt(stops, path, now) {
-  const next = stops.findIndex((s, i) => now < (i === stops.length - 1 ? s.arr : s.dep));
-  if (next < 0) return null; // finished
-  const to = stops[next], end = [to.lon, to.lat];
-  if (next === 0 || now >= to.arr) return { pos: end, next };
-  const from = stops[next - 1], start = [from.lon, from.lat];
-  const nearest = (p, a) => path.reduce((best, q, i) => i >= a && dist(p, q) < dist(p, path[best]) ? i : best, a);
-  const a = nearest(start, 0), b = nearest(end, a);
-  const piece = b > a ? path.slice(a, b + 1) : [start, end];
-  return { pos: pointAt(piece, (now - from.dep) / (to.arr - from.dep)), next };
+// Cut a trip's line into one segment {path, dep, arr} per pair of stops [{lon, lat, arr, dep}]
+export function split(stops, path) {
+  let a = 0;
+  const nearest = s => path.reduce((best, q, i) => i >= a && dist([s.lon, s.lat], q) < dist([s.lon, s.lat], path[best]) ? i : best, a);
+  return stops.slice(1).map((s, i) => {
+    const from = stops[i], start = a = nearest(from), end = a = nearest(s);
+    return { path: end > start ? path.slice(start, end + 1) : [[from.lon, from.lat], [s.lon, s.lat]], dep: from.dep, arr: s.arr };
+  });
 }
+
+// next = index of the stop it stands at (at: true) or is heading to. null once the trip is over.
+export function vehicleAt(segs, now) {
+  const i = segs.findIndex(s => now < s.arr);
+  if (i < 0) return null;
+  const s = segs[i], at = now < s.dep;
+  return { pos: slicePath(s.path, 0, at ? 0 : (now - s.dep) / (s.arr - s.dep)).at(-1), next: at ? i : i + 1, at };
+}
+
+// The line a vehicle covered between two moments
+export const trail = (segs, t0, t1) => segs.filter(s => s.dep < t1 && s.arr > t0)
+  .flatMap(s => slicePath(s.path, (t0 - s.dep) / (s.arr - s.dep), (t1 - s.dep) / (s.arr - s.dep)));
